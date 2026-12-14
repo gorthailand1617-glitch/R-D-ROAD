@@ -1846,12 +1846,6 @@
       const proj = getActiveProject();
       const task = taskType || state.aiTask;
       state.aiTask = task;
-      if (!state.geminiKey) {
-        state.studioTab = "ai";
-        renderApp();
-        showToast("กรุณากรอก Gemini API Key ในแท็บ AI Co-Pilot หรือกดปุ่ม 'คัดลอก Smart Prompt'", "warn");
-        return;
-      }
       state.aiLoading = true;
       state.studioTab = "ai";
       startTaskProgress("Gemini Live Co-Pilot", `กำลังสังเคราะห์เนื้อหาวิชาการ: ${task}`, "เตรียม Smart Prompt และตัวแปร ABCD...", "blue");
@@ -1859,13 +1853,26 @@
 
       try {
         const prompt = window.ROAD_GENERATOR.buildSmartPrompt(proj, task);
-        updateTaskProgress(20, `ส่งคำสั่งไปยังโมเดลวิจัย (${state.geminiModel === 'auto_research' ? 'ลำดับ 3.8 ➔ 3.5 ➔ 3.1 ➔ 2.5' : state.geminiModel})...`);
-        const res = await window.ROAD_GENERATOR.callGeminiAPI(state.geminiKey, prompt, state.geminiModel);
-        updateTaskProgress(96, "จัดรูปแบบย่อหน้าวิชาการและอ้างอิง...");
-        state.aiOutput = res.text;
-        state.aiModelUsed = res.model;
-        await finishTaskProgress(`เขียนสำเร็จด้วยโมเดล ${res.model}! (100%)`, 500);
-        showToast(`สร้างเนื้อหาสำเร็จด้วยโมเดลวิจัย ${res.model}!`, "ok");
+        if (state.geminiKey) {
+          updateTaskProgress(20, `ส่งคำสั่งไปยังโมเดลวิจัย (${state.geminiModel === 'auto_research' ? 'ลำดับ 3.8 ➔ 3.5 ➔ 3.1 ➔ 2.5' : state.geminiModel})...`);
+          const res = await window.ROAD_GENERATOR.callGeminiAPI(state.geminiKey, prompt, state.geminiModel);
+          updateTaskProgress(96, "จัดรูปแบบย่อหน้าวิชาการและอ้างอิง...");
+          state.aiOutput = res.text;
+          state.aiModelUsed = res.model;
+          await finishTaskProgress(`เขียนสำเร็จด้วยโมเดล ${res.model}! (100%)`, 500);
+          showToast(`สร้างเนื้อหาสำเร็จด้วยโมเดลวิจัย ${res.model}!`, "ok");
+        } else if (window.ROAD_AI_CLIENT && typeof window.ROAD_AI_CLIENT.ask === "function") {
+          updateTaskProgress(25, "เชื่อมต่อ AI Co-Pilot ผ่านเซิร์ฟเวอร์ (/api/ai)...");
+          const res = await window.ROAD_AI_CLIENT.ask(prompt, proj, task);
+          updateTaskProgress(96, "จัดรูปแบบย่อหน้าวิชาการ...");
+          state.aiOutput = res.text;
+          state.aiModelUsed = res.source === "gemini" ? "Gemini 2.5 Flash (Server)" : "Local Advisor";
+          await finishTaskProgress(`สร้างเนื้อหาสำเร็จ (${state.aiModelUsed})!`, 500);
+          showToast(`สร้างเนื้อหาสำเร็จ (${state.aiModelUsed})`, "ok");
+        } else {
+          cancelTaskProgress();
+          showToast("กรุณากรอก Gemini API Key ในแท็บ AI Co-Pilot หรือกดปุ่ม 'คัดลอก Smart Prompt'", "warn");
+        }
       } catch (err) {
         cancelTaskProgress();
         showToast(err.message || "เกิดข้อผิดพลาดในการเชื่อมต่อ Gemini API", "bad");
@@ -2995,7 +3002,8 @@
       const c1 = (proj.C_list && proj.C_list[0]) || "การคิดวิเคราะห์";
       const c2 = (proj.C_list && proj.C_list[1]) || "";
       const crit = proj.efficiencyCriterion || "80/80";
-      const dTarget = proj.D || "นักเรียนชั้นมัธยมศึกษาปีที่ 4";
+      const dTarget = (proj.D || "นักเรียนชั้นมัธยมศึกษาปีที่ 4").trim();
+      const dOf = /^(สำหรับ|ของ)/.test(dTarget) ? dTarget : `ของ${dTarget}`;
       const school = (proj.contextMeta && proj.contextMeta.schoolName) || proj.schoolName || proj.school || "โรงเรียนเปรมติณสูลานนท์";
       const affil = (proj.contextMeta && proj.contextMeta.affiliation) || proj.affiliation || "องค์การบริหารส่วนจังหวัดขอนแก่น";
 
@@ -3003,7 +3011,7 @@
         `1. เพื่อศึกษาสภาพปัญหา ข้อมูลพื้นฐาน และความต้องการจำเป็นในการพัฒนา${bShort} ${dTarget} (ระยะที่ 1: R1)`,
         `2. เพื่อสร้าง พัฒนา และหาประสิทธิภาพของ${bShort} ${dTarget} ให้มีประสิทธิภาพตามเกณฑ์มาตรฐาน ${crit} (ระยะที่ 2: D1)`,
         `3. เพื่อทดลองใช้${bShort} กับกลุ่มตัวอย่างจริง โดยเปรียบเทียบ${c1} ก่อนและหลังเรียน และหาดัชนีประสิทธิผล (E.I.) (ระยะที่ 3: R2)`,
-        `4. เพื่อประเมินความพึงพอใจของ${dTarget} ที่มีต่อการจัดการเรียนรู้ด้วย${bShort} และปรับปรุงเป็นคู่มือฉบับสมบูรณ์ (ระยะที่ 4: D2)`
+        `4. เพื่อประเมินความพึงพอใจ${dOf} ที่มีต่อการจัดการเรียนรู้ด้วย${bShort} และปรับปรุงเป็นคู่มือฉบับสมบูรณ์ (ระยะที่ 4: D2)`
       ];
 
       const defaultHypotheses = [
@@ -4040,7 +4048,7 @@
             <button onclick="ROAD_APP.exportMembersCsv()" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-semibold shadow-sm cursor-pointer">
               📥 ส่งออกรายชื่อสมาชิก (CSV / Excel)
             </button>
-            <button onclick="ROAD_APP.setView('signup')" class="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-semibold cursor-pointer">
+            <button type="button" onclick="ROAD_APP.openUserModal(null)" class="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-semibold cursor-pointer">
               + เพิ่มสมาชิกใหม่
             </button>
           </div>
@@ -4590,9 +4598,17 @@
               <span class="w-2.5 h-2.5 rounded-full bg-blue-600"></span>
               <span>ขั้นตอนการทำวิจัยทีละสเต็ป (Step-by-Step R&D Workflow):</span>
             </div>
-            <button onclick="ROAD_APP.toggleAllToolsView()" class="text-[11px] text-blue-600 dark:text-blue-400 hover:underline font-semibold cursor-pointer">
-              ${state.showAllTools ? '🔼 ซ่อนเครื่องมือทั้งหมด' : '⚙️ เมนูเครื่องมือแบบรวม (9 แท็บ)'}
-            </button>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="ROAD_APP.setStudioTab('statlab')" class="px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${state.studioTab === 'statlab' ? 'bg-indigo-600 text-white' : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100'}">
+                📊 StatLab
+              </button>
+              <button type="button" onclick="ROAD_APP.setStudioTab('ai')" class="px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${state.studioTab === 'ai' ? 'bg-blue-600 text-white' : 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 hover:bg-blue-100'}">
+                🤖 AI Co-Pilot
+              </button>
+              <button onclick="ROAD_APP.toggleAllToolsView()" class="text-[11px] text-blue-600 dark:text-blue-400 hover:underline font-semibold cursor-pointer">
+                ${state.showAllTools ? '🔼 ซ่อนเครื่องมือทั้งหมด' : '⚙️ เมนูเครื่องมือแบบรวม (9 แท็บ)'}
+              </button>
+            </div>
           </div>
 
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">

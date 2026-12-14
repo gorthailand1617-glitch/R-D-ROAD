@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "build:css": "tailwindcss -i ./src/input.css -o ./css/tailwind.css --minify",
-    "build": "npm run build:css && node -e \"const fs=require('fs'); fs.mkdirSync('public', {recursive:true}); fs.copyFileSync('index.html', 'public/index.html'); fs.cpSync('css', 'public/css', {recursive:true}); fs.cpSync('js', 'public/js', {recursive:true}); console.log('Static build ready in public/ and root');\"",
+    "build": "npm run build:css && node -e \"const fs=require('fs'); fs.mkdirSync('public', {recursive:true}); fs.copyFileSync('index.html', 'public/index.html'); fs.copyFileSync('favicon.svg', 'public/favicon.svg'); fs.cpSync('css', 'public/css', {recursive:true}); fs.cpSync('js', 'public/js', {recursive:true}); console.log('Static build ready in public/ and root');\"",
     "start": "node server.js",
     "test": "node scripts/test_audit.js && node scripts/test_wizard_steps.js && node scripts/test_flexible_plans.js && node scripts/test_focus_preservation.js"
   },
