@@ -8,21 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['"Plus Jakarta Sans"', '"IBM Plex Sans Thai"', 'system-ui', 'sans-serif'],
-            mono: ['"IBM Plex Mono"', 'monospace'],
-            sarabun: ['"Sarabun"', 'sans-serif']
-          }
-        }
-      }
-    };
-  </script>
+  <link rel="stylesheet" href="./css/tailwind.css" />
   <style>
     :root {
       --neu-bg-1: #eff4ff;
@@ -366,6 +352,10 @@
   <div id="app-root" class="relative z-10"></div>
 
   <!-- Core Scripts -->
+  <script src="./js/vendor/docx.iife.js"></script>
+  <script src="./js/modules/accessibility.js"></script>
+  <script src="./js/modules/docx-exporter.js"></script>
+  <script src="./js/modules/ai-client.js"></script>
   <script src="./js/data.js"></script>
   <script src="./js/advisor.js"></script>
   <script src="./js/generator.js"></script>

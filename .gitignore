@@ -2,6 +2,9 @@
 node_modules/
 package-lock.json
 
+# Build output (generated via npm run build)
+public/
+
 # Operating System Files
 .DS_Store
 Thumbs.db

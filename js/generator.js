@@ -2772,6 +2772,10 @@ window.ROAD_GENERATOR = {
   // (ฟอนต์ TH Sarabun PSK 16pt, ขอบ บน 1.5", ซ้าย 1.5", ขวา 1.0", ล่าง 1.0", APA 7th Table)
   // ==========================================================================
   downloadWordBlob(html, filename) {
+    if (typeof window !== "undefined" && window.ROAD_DOCX && typeof window.ROAD_DOCX.exportHtmlToDocx === "function") {
+      window.ROAD_DOCX.exportHtmlToDocx(html, filename);
+      return;
+    }
     const blob = new Blob([html], { type: "application/msword;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -3228,17 +3232,7 @@ window.ROAD_GENERATOR = {
       </html>
     `;
 
-    const blob = new Blob([html], { type: "application/msword;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `รายงานวิจัย_บทที่${chNum}_${(bShort || "ROAD").replace(/[\/\\?%*:|"<>]/g, "_")}.doc`;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => {
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    }, 200);
+    this.downloadWordBlob(html, `รายงานวิจัย_บทที่${chNum}_${(bShort || "ROAD").replace(/[\/\\?%*:|"<>]/g, "_")}.doc`);
   },
 
   // ==========================================================================
@@ -3342,17 +3336,7 @@ window.ROAD_GENERATOR = {
       </html>
     `;
 
-    const blob = new Blob([html], { type: "application/msword;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `ชุดเครื่องมือและภาคผนวก_${(bShort || "ROAD").replace(/[\/\\?%*:|"<>]/g, "_")}.doc`;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => {
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    }, 200);
+    this.downloadWordBlob(html, `ชุดเครื่องมือและภาคผนวก_${(bShort || "ROAD").replace(/[\/\\?%*:|"<>]/g, "_")}.doc`);
   },
 
   // ==========================================================================

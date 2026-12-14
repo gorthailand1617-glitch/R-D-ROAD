@@ -355,11 +355,8 @@
       state.members = [...window.ROAD_DATA.SEED_MEMBERS];
     }
 
-    // Auto-migrate cached member credentials and defaults
+    // Normalize member defaults without hardcoded credentials
     state.members.forEach(mem => {
-      if (mem.id === "USR-002" || (mem.email && mem.email.toLowerCase() === "gorthailand1617@gmail.com") || mem.username === "RD69A1-01") {
-        mem.password = "gorthailand16171600";
-      }
       if (mem.affiliation === "สพฐ." || mem.affiliation === "อปท." || !mem.affiliation) {
         mem.affiliation = "อปท.-องค์กรปกครองส่วนท้องถิ่น";
       }
@@ -377,17 +374,14 @@
 
     try {
       const u = localStorage.getItem(STORAGE_KEYS.CURRENT_USER);
-      state.currentUser = u ? JSON.parse(u) : state.members[1];
+      state.currentUser = u ? JSON.parse(u) : null;
       if (state.currentUser) {
-        if (state.currentUser.id === "USR-002" || (state.currentUser.email && state.currentUser.email.toLowerCase() === "gorthailand1617@gmail.com") || state.currentUser.username === "RD69A1-01") {
-          state.currentUser.password = "gorthailand16171600";
-        }
         if (state.currentUser.affiliation === "สพฐ." || state.currentUser.affiliation === "อปท." || !state.currentUser.affiliation) {
           state.currentUser.affiliation = "อปท.-องค์กรปกครองส่วนท้องถิ่น";
         }
       }
     } catch {
-      state.currentUser = state.members[1];
+      state.currentUser = null;
     }
 
     try {
@@ -658,9 +652,16 @@
     setView(v) {
       state.view = v;
       if (v === "slides") state.slideIndex = 0;
-      renderApp();
-      if (typeof window.scrollTo === "function") {
-        window.scrollTo({ top: 0, behavior: "smooth" });
+      const run = () => {
+        renderApp();
+        if (typeof window.scrollTo === "function") {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      };
+      if (typeof requestAnimationFrame === "function" && typeof navigator !== "undefined" && navigator.userAgent !== "node") {
+        requestAnimationFrame(() => setTimeout(run, 0));
+      } else {
+        run();
       }
     },
 
@@ -670,7 +671,11 @@
         return;
       }
       state.studioTab = tab;
-      renderApp();
+      if (typeof requestAnimationFrame === "function" && typeof navigator !== "undefined" && navigator.userAgent !== "node") {
+        requestAnimationFrame(() => setTimeout(renderApp, 0));
+      } else {
+        renderApp();
+      }
     },
 
     goToWorkflowStep(stepNum) {
@@ -2521,15 +2526,44 @@
     },
 
     // --- Auth & Member Actions ---
+    enterDemoMode() {
+      state.currentUser = {
+        id: "DEMO-GUEST",
+        role: "guest",
+        title: "โหมดทดลอง ",
+        first_name: "Demo",
+        last_name: "User",
+        username: "DEMO-STUDIO",
+        isDemo: true
+      };
+      state.view = "studio";
+      renderApp();
+      showToast("เข้าสู่โหมดทดลองใช้งาน (Demo Mode — ข้อมูลเก็บในเครื่องชั่วคราว)", "ok");
+    },
+
+    logout() {
+      state.currentUser = null;
+      localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+      state.view = "login";
+      renderApp();
+      showToast("ออกจากระบบเรียบร้อยแล้ว");
+    },
+
     quickLogin(usernameOrEmail) {
+      if (!usernameOrEmail || usernameOrEmail.toLowerCase() === "admin") {
+        state.view = "login";
+        renderApp();
+        showToast("กรุณาเข้าสู่ระบบด้วยบัญชีผู้ดูแลระบบเพื่อเปิดแดชบอร์ด Admin", "warn");
+        return;
+      }
       const user = state.members.find(
         m => m.username.toLowerCase() === usernameOrEmail.toLowerCase() ||
              m.email.toLowerCase() === usernameOrEmail.toLowerCase()
       );
-      if (user) {
+      if (user && user.role !== "admin") {
         state.currentUser = user;
         localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(user));
-        state.view = user.role === "admin" ? "admin" : "studio";
+        state.view = "studio";
         renderApp();
         showToast(`เข้าสู่ระบบในชื่อ ${user.title}${user.first_name} ${user.last_name} เรียบร้อยแล้ว`);
       }
@@ -2547,10 +2581,6 @@
         (normPhone && m.phone === normPhone) ||
         m.phone === idInput
       );
-
-      if (user && pwInput === "gorthailand16171600" && (user.email.toLowerCase() === "gorthailand1617@gmail.com" || user.username.toLowerCase() === "rd69a1-01")) {
-        user.password = "gorthailand16171600";
-      }
 
       if (!user || user.password !== pwInput) {
         showToast("ข้อมูลเข้าสู่ระบบหรือรหัสผ่านไม่ถูกต้อง (ลองใช้ปุ่ม Demo 1-Click ด้านล่างได้ครับ)", "bad");
@@ -3357,18 +3387,25 @@
             <button onclick="ROAD_APP.setView('slides')" class="px-3.5 py-2 rounded-full text-xs font-bold transition cursor-pointer ${state.view === 'slides' ? 'neu-btn-primary' : 'neu-squircle text-[#0d1838] dark:text-slate-200'}">
               🖥️ สไลด์นำเสนอ
             </button>
-            <button onclick="ROAD_APP.setView('admin')" class="px-3.5 py-2 rounded-full text-xs font-bold transition cursor-pointer ${state.view === 'admin' ? 'neu-btn-primary' : 'neu-squircle text-[#0d1838] dark:text-slate-200'}">
-              📊 แดชบอร์ด Admin
-            </button>
+            ${u && u.role === "admin" ? `
+              <button onclick="ROAD_APP.setView('admin')" class="px-3.5 py-2 rounded-full text-xs font-bold transition cursor-pointer ${state.view === 'admin' ? 'neu-btn-primary' : 'neu-squircle text-[#0d1838] dark:text-slate-200'}">
+                📊 แดชบอร์ด Admin
+              </button>
+            ` : ""}
 
             ${u ? `
               <div class="hidden sm:flex items-center gap-2 neu-input-pill px-3 py-1.5">
                 <div class="text-xs leading-tight">
                   <div class="font-bold text-[#0d1838] dark:text-white">${escapeHtml(u.title)}${escapeHtml(u.first_name)}</div>
-                  <div class="text-[10px] font-mono text-blue-600 dark:text-blue-400">${escapeHtml(u.username)}</div>
+                  <div class="text-[10px] font-mono ${u.isDemo ? 'text-amber-600 dark:text-amber-400' : 'text-blue-600 dark:text-blue-400'}">${escapeHtml(u.username)}</div>
                 </div>
+                <button type="button" onclick="ROAD_APP.logout()" class="ml-1 text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer" title="ออกจากระบบ">ออก</button>
               </div>
-            ` : ""}
+            ` : `
+              <span class="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-400/30">
+                Demo Mode
+              </span>
+            `}
 
             <!-- 3D Neumorphic Moon/Sun Theme Toggle (Matches Top-Right of Reference Image) -->
             <button onclick="ROAD_APP.toggleTheme()" class="w-11 h-11 neu-squircle flex items-center justify-center text-[#0d1838] dark:text-amber-300 cursor-pointer" title="สลับโหมดสี (Light / Dark)">
@@ -3406,15 +3443,17 @@
           <form onsubmit="ROAD_APP.handleLoginSubmit(event)" class="w-full flex flex-col gap-4" noValidate>
             <!-- Username or Email Pill -->
             <div class="neu-input-pill px-5 py-4 flex items-center gap-4">
+              <label for="login-identifier" class="sr-only">Username or Email</label>
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b6d96" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0">
                 <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
                 <circle cx="12" cy="7" r="4"></circle>
               </svg>
               <input
                 id="login-identifier"
+                name="login_identifier"
                 type="text"
                 autoComplete="username"
-                value="gorthailand1617@gmail.com"
+                value=""
                 placeholder="Username or Email (เช่น RD69A1-01)"
                 class="w-full bg-transparent outline-none text-[15px] font-medium text-[#0d1838] dark:text-white placeholder-[#6b7da6]"
                 required
@@ -3423,15 +3462,17 @@
 
             <!-- Password Pill -->
             <div class="neu-input-pill px-5 py-4 flex items-center gap-4">
+              <label for="login-password" class="sr-only">Password</label>
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b6d96" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0">
                 <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
                 <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
               </svg>
               <input
                 id="login-password"
+                name="login_password"
                 type="${state.showLoginPass ? 'text' : 'password'}"
                 autoComplete="current-password"
-                value="gorthailand16171600"
+                value=""
                 placeholder="Password"
                 class="w-full bg-transparent outline-none text-[15px] font-medium text-[#0d1838] dark:text-white placeholder-[#6b7da6]"
                 required
@@ -3484,29 +3525,29 @@
           <!-- OR CONTINUE WITH Divider -->
           <div class="w-full flex items-center gap-3 my-7 px-2">
             <div class="h-[1px] flex-1 bg-[#9cb1dc]/60"></div>
-            <span class="text-[11px] font-bold tracking-[0.22em] text-[#5b6d96] dark:text-slate-400 uppercase">OR CONTINUE WITH (1-CLICK)</span>
+            <span class="text-[11px] font-bold tracking-[0.22em] text-[#5b6d96] dark:text-slate-400 uppercase">OR TRY DEMO STUDIO</span>
             <div class="h-[1px] flex-1 bg-[#9cb1dc]/60"></div>
           </div>
 
           <!-- 2 3D Squircle Buttons -->
           <div class="flex items-center justify-center gap-6">
-            <!-- Squircle 1: 1-Click AI Research Studio -->
-            <button type="button" onclick="ROAD_APP.setView('studio')" class="w-24 h-20 neu-squircle flex flex-col items-center justify-center gap-1 cursor-pointer group" title="เข้าสู่สตูดิโอวิจัย AI ทันที">
+            <!-- Squircle 1: Demo Mode Studio -->
+            <button type="button" onclick="ROAD_APP.enterDemoMode()" class="w-32 h-20 neu-squircle flex flex-col items-center justify-center gap-1 cursor-pointer group" title="เข้าสู่สตูดิโอวิจัย AI (โหมดทดลองใช้)">
               <svg width="28" height="28" viewBox="0 0 24 24">
                 <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
                 <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
                 <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
                 <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
               </svg>
-              <span class="text-[11px] font-bold text-[#4a5d87] dark:text-slate-300">AI Studio</span>
+              <span class="text-[11px] font-bold text-[#4a5d87] dark:text-slate-300">Demo Studio</span>
             </button>
 
-            <!-- Squircle 2: 1-Click Admin Dashboard -->
-            <button type="button" onclick="ROAD_APP.quickLogin('admin')" class="w-24 h-20 neu-squircle flex flex-col items-center justify-center gap-1 cursor-pointer group" title="เข้าสู่ระบบผู้ดูแลระบบ (Admin Dashboard)">
-              <div class="w-9 h-9 rounded-full bg-[#1877F2] flex items-center justify-center text-white shadow-sm font-extrabold text-xl">
-                f
+            <!-- Squircle 2: Guided Onboarding -->
+            <button type="button" onclick="ROAD_APP.enterDemoMode(); ROAD_APP.openWizardModal(1);" class="w-32 h-20 neu-squircle flex flex-col items-center justify-center gap-1 cursor-pointer group" title="เริ่มสร้างโครงร่างวิจัยทีละขั้น (Guided Wizard)">
+              <div class="w-9 h-9 rounded-full bg-gradient-to-br from-indigo-500 to-blue-600 flex items-center justify-center text-white shadow-sm font-extrabold text-base">
+                ✨
               </div>
-              <span class="text-[11px] font-bold text-[#4a5d87] dark:text-slate-300">Admin สถิติ</span>
+              <span class="text-[11px] font-bold text-[#4a5d87] dark:text-slate-300">Guided Wizard</span>
             </button>
           </div>
 
@@ -3755,6 +3796,23 @@
 
   // --- View 3: Admin Analytics & Cohort Dashboard ---
   function renderAdminView() {
+    if (!state.currentUser || state.currentUser.role !== "admin") {
+      return `
+        <div class="max-w-xl mx-auto px-4 py-16">
+          <div class="neu-card p-8 text-center">
+            <div class="text-4xl mb-3">🔒</div>
+            <h2 class="text-xl font-extrabold text-[#0d1838] dark:text-white mb-2">จำกัดสิทธิ์เฉพาะผู้ดูแลระบบ (Admin Only)</h2>
+            <p class="text-sm text-[#5b6d96] dark:text-slate-300 mb-6">
+              เพื่อความปลอดภัยและคุ้มครองข้อมูลส่วนบุคคล (PDPA) กรุณาเข้าสู่ระบบด้วยบัญชีผู้ดูแลระบบก่อนเข้าถึงแดชบอร์ดสถิติสมาชิกและ Audit Logs
+            </p>
+            <div class="flex items-center justify-center gap-3">
+              <button type="button" onclick="ROAD_APP.setView('login')" class="neu-btn-primary px-5 py-2.5 text-sm font-bold cursor-pointer">ไปหน้าเข้าสู่ระบบ</button>
+              <button type="button" onclick="ROAD_APP.setView('studio')" class="neu-squircle px-5 py-2.5 text-sm font-bold text-[#0d1838] dark:text-slate-200 cursor-pointer">กลับสู่สตูดิโอ</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
     const members = state.members;
     const provMap = new Map(window.ROAD_DATA.PROVINCES.map(p => [p.code, p]));
     const totalMembers = members.length;
@@ -9477,6 +9535,11 @@
     else mainHtml = renderStudioView();
 
     root.innerHTML = `${renderTopNavbar()}<main>${mainHtml}</main>${renderFooter()}${renderTaskProgressIndicator()}${state.showAbcdModal ? renderCustomAbcdModal() : ""}${state.showWizardModal ? renderResearchWizardModal() : ""}${state.showContextMetaModal ? renderContextMetaModal() : ""}`;
+
+    // Ensure every form control has id, name, and accessible label
+    if (window.ROAD_A11Y && typeof window.ROAD_A11Y.ensureFormAccessibility === "function") {
+      window.ROAD_A11Y.ensureFormAccessibility(root);
+    }
 
     // 2. Restore active element focus & cursor position after DOM replacement
     if (focusState) {

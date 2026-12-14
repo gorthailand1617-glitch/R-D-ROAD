@@ -504,7 +504,7 @@ window.ROAD_DATA = {
       username: "RD69A1-01",
       email: "gorthailand1617@gmail.com",
       phone: "0812345678",
-      password: "gorthailand16171600",
+      password: "demo1234",
       role: "member",
       title: "นาย",
       first_name: "สมเกียรติ",
