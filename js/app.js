@@ -63,6 +63,8 @@
     activeProjectId: null,
     showAbcdModal: false,
     showContextMetaModal: false,
+    showUserModal: false,
+    editingUserId: null,
     contextMetaModalTab: "context", // "context" | "plans" | "experts"
     abcdModalTab: "manual", // "manual" | "parse" | "blank"
     abcdParseInput: "",
@@ -2683,9 +2685,154 @@
       if (m) {
         m.status = "active";
         saveMembers();
+        recordAudit("ADMIN_APPROVE", `อนุมัติสิทธิ์ผู้ใช้ ${m.username}`);
         renderApp();
         showToast(`อนุมัติสิทธิ์การใช้งานของ ${m.title}${m.first_name} เรียบร้อยแล้ว`);
       }
+    },
+
+    openUserModal(id = null) {
+      state.editingUserId = id;
+      state.showUserModal = true;
+      renderApp();
+    },
+
+    closeUserModal() {
+      state.showUserModal = false;
+      state.editingUserId = null;
+      renderApp();
+    },
+
+    saveUserModal(e) {
+      if (e && typeof e.preventDefault === "function") e.preventDefault();
+      const id = state.editingUserId;
+      const username = document.getElementById("user-modal-username")?.value?.trim();
+      const title = document.getElementById("user-modal-title")?.value?.trim() || "นาย";
+      const firstName = document.getElementById("user-modal-firstname")?.value?.trim();
+      const lastName = document.getElementById("user-modal-lastname")?.value?.trim() || "";
+      const email = document.getElementById("user-modal-email")?.value?.trim();
+      const phone = document.getElementById("user-modal-phone")?.value?.trim() || "";
+      const position = document.getElementById("user-modal-position")?.value?.trim() || "ครู";
+      const affiliation = document.getElementById("user-modal-affiliation")?.value?.trim() || "อปท.-องค์กรปกครองส่วนท้องถิ่น";
+      const workplace = document.getElementById("user-modal-workplace")?.value?.trim() || "";
+      const provinceCode = document.getElementById("user-modal-province")?.value || "40";
+      const role = document.getElementById("user-modal-role")?.value || "member";
+      const status = document.getElementById("user-modal-status")?.value || "active";
+      const newPassword = document.getElementById("user-modal-password")?.value?.trim() || "";
+
+      if (!username || !firstName || !email) {
+        showToast("กรุณากรอก Username, ชื่อ และอีเมลให้ครบถ้วน", "warn");
+        return;
+      }
+
+      if (id) {
+        const m = state.members.find(x => x.id === id);
+        if (!m) return;
+        const dup = state.members.find(x => x.id !== id && (x.username.toLowerCase() === username.toLowerCase() || x.email.toLowerCase() === email.toLowerCase()));
+        if (dup) {
+          showToast("Username หรืออีเมลนี้ซ้ำกับผู้ใช้รายอื่นในระบบ", "bad");
+          return;
+        }
+        m.username = username;
+        m.title = title;
+        m.first_name = firstName;
+        m.last_name = lastName;
+        m.email = email;
+        m.phone = phone;
+        m.position = position;
+        m.affiliation = affiliation;
+        m.workplace = workplace;
+        m.province_code = provinceCode;
+        // Prevent admin from accidentally demoting themselves
+        if (state.currentUser && state.currentUser.id === id) {
+          m.role = state.currentUser.role;
+          m.status = "active";
+        } else {
+          m.role = role;
+          m.status = status;
+        }
+        if (newPassword) {
+          m.password = newPassword;
+        }
+        if (state.currentUser && state.currentUser.id === id) {
+          state.currentUser = { ...m };
+          localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(state.currentUser));
+        }
+        saveMembers();
+        recordAudit("USER_UPDATE", `แก้ไขข้อมูลผู้ใช้ ${m.username}${newPassword ? " (เปลี่ยนรหัสผ่าน)" : ""}`);
+        state.showUserModal = false;
+        state.editingUserId = null;
+        renderApp();
+        showToast(`บันทึกข้อมูล ${m.title}${m.first_name} เรียบร้อยแล้ว`, "ok");
+      } else {
+        if (!newPassword) {
+          showToast("กรุณากำหนดรหัสผ่านสำหรับผู้ใช้ใหม่", "warn");
+          return;
+        }
+        const dup = state.members.find(x => x.username.toLowerCase() === username.toLowerCase() || x.email.toLowerCase() === email.toLowerCase());
+        if (dup) {
+          showToast("Username หรืออีเมลนี้มีอยู่ในระบบแล้ว", "bad");
+          return;
+        }
+        const newUser = {
+          id: `USR-${Date.now().toString().slice(-5)}`,
+          username,
+          email,
+          phone,
+          password: newPassword,
+          role,
+          title,
+          first_name: firstName,
+          last_name: lastName,
+          gender: "ไม่ระบุ",
+          birth_year: 2530,
+          position,
+          affiliation,
+          workplace: workplace || "โรงเรียนสังกัดเครือข่าย ROAD",
+          province_code: provinceCode,
+          goals: ["วิจัยในชั้นเรียน"],
+          signup_type: "general",
+          cohort_code: "ADMIN-ADD",
+          status,
+          created_at: new Date().toISOString(),
+          projects_count: 0
+        };
+        state.members.unshift(newUser);
+        saveMembers();
+        recordAudit("USER_CREATE", `เพิ่มผู้ใช้ใหม่ ${newUser.username} (${newUser.role})`);
+        state.showUserModal = false;
+        state.editingUserId = null;
+        renderApp();
+        showToast(`เพิ่มผู้ใช้ ${newUser.username} เรียบร้อยแล้ว`, "ok");
+      }
+    },
+
+    toggleMemberStatus(id) {
+      const m = state.members.find(x => x.id === id);
+      if (!m) return;
+      if (state.currentUser && state.currentUser.id === id) {
+        showToast("ไม่สามารถระงับสิทธิ์บัญชีที่กำลังใช้งานอยู่ได้", "warn");
+        return;
+      }
+      m.status = m.status === "active" ? "suspended" : "active";
+      saveMembers();
+      recordAudit("USER_STATUS", `เปลี่ยนสถานะ ${m.username} เป็น ${m.status}`);
+      renderApp();
+      showToast(`เปลี่ยนสถานะของ ${m.username} เป็น "${m.status === "active" ? "ใช้งานได้" : "ระงับสิทธิ์"}" แล้ว`);
+    },
+
+    deleteMember(id) {
+      if (state.currentUser && state.currentUser.id === id) {
+        showToast("ไม่สามารถลบบัญชีของตนเองที่กำลังเข้าสู่ระบบอยู่ได้", "bad");
+        return;
+      }
+      const m = state.members.find(x => x.id === id);
+      if (!m) return;
+      state.members = state.members.filter(x => x.id !== id);
+      saveMembers();
+      recordAudit("USER_DELETE", `ลบผู้ใช้ ${m.username} (${m.email})`);
+      renderApp();
+      showToast(`ลบผู้ใช้ ${m.username} ออกจากระบบแล้ว`);
     },
 
     createNewCohort(e) {
@@ -3887,6 +4034,9 @@
             <p class="text-sm text-slate-500 mt-0.5">ข้อมูลสถิติภาพรวมสมาชิกตามสังกัด ภูมิภาค จังหวัด ตำแหน่ง และการจัดการรหัสรุ่นอบรม (Cohort Management)</p>
           </div>
           <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="ROAD_APP.openUserModal('${state.currentUser.id}')" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm cursor-pointer">
+              👤 แก้ไขข้อมูลตนเอง / รหัสผ่าน
+            </button>
             <button onclick="ROAD_APP.exportMembersCsv()" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-semibold shadow-sm cursor-pointer">
               📥 ส่งออกรายชื่อสมาชิก (CSV / Excel)
             </button>
@@ -3994,6 +4144,9 @@
           <div class="flex flex-wrap items-center justify-between gap-3">
             <h2 class="text-base font-bold text-slate-900 dark:text-white">👥 ทะเบียนรายชื่อสมาชิก (${filteredMembers.length} รายการ)</h2>
             <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="ROAD_APP.openUserModal(null)" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer">
+                + เพิ่มผู้ใช้ใหม่
+              </button>
               <select onchange="ROAD_APP.setAdminCohortFilter(this.value)" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold">
                 <option value="ALL" ${state.adminFilterCohort === 'ALL' ? 'selected' : ''}>ทุกรุ่นอบรม / ทุกประเภท</option>
                 ${state.cohorts.map(c => `<option value="${c.code}" ${state.adminFilterCohort === c.code ? 'selected' : ''}>รุ่น ${c.code}</option>`).join("")}
@@ -4027,16 +4180,25 @@
                       <td class="py-2.5 px-3">${escapeHtml(m.position)} · <span class="font-semibold">${escapeHtml(m.affiliation)}</span></td>
                       <td class="py-2.5 px-3">${escapeHtml(m.workplace)}<br/><span class="text-slate-400">จ.${escapeHtml(pv.name)} (ภาค${escapeHtml(pv.region)})</span></td>
                       <td class="py-2.5 px-3 font-mono">${escapeHtml(m.email)}<br/>${escapeHtml(m.phone)}</td>
-                      <td class="py-2.5 px-3 font-mono text-slate-600 dark:text-slate-300">${escapeHtml(m.password)}</td>
+                      <td class="py-2.5 px-3 font-mono text-slate-500 dark:text-slate-400">••••••••</td>
                       <td class="py-2.5 px-3">
                         ${m.status === "active"
                           ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-semibold">ใช้งานได้</span>`
+                          : m.status === "suspended"
+                          ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 font-semibold">ระงับสิทธิ์</span>`
                           : `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">รอตรวจสลิป 500฿</span>`}
                       </td>
                       <td class="py-2.5 px-3">
-                        <div class="flex gap-1.5">
-                          ${m.status !== "active" ? `<button onclick="ROAD_APP.approveMember('${m.id}')" class="px-2 py-1 rounded bg-emerald-600 text-white font-semibold hover:bg-emerald-700 cursor-pointer">อนุมัติ</button>` : ""}
-                          <button onclick="ROAD_APP.quickLogin('${m.username}')" class="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">เข้าใช้ชื่อนี้</button>
+                        <div class="flex flex-wrap gap-1.5">
+                          <button type="button" onclick="ROAD_APP.openUserModal('${m.id}')" class="px-2 py-1 rounded bg-sky-600 text-white font-semibold hover:bg-sky-700 cursor-pointer">แก้ไข</button>
+                          ${m.status !== "active"
+                            ? `<button type="button" onclick="ROAD_APP.approveMember('${m.id}')" class="px-2 py-1 rounded bg-emerald-600 text-white font-semibold hover:bg-emerald-700 cursor-pointer">อนุมัติ</button>`
+                            : (state.currentUser && state.currentUser.id !== m.id
+                              ? `<button type="button" onclick="ROAD_APP.toggleMemberStatus('${m.id}')" class="px-2 py-1 rounded bg-amber-500 text-white font-semibold hover:bg-amber-600 cursor-pointer">ระงับ</button>`
+                              : `<span class="px-2 py-1 rounded bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 font-semibold">บัญชีฉัน</span>`)}
+                          ${state.currentUser && state.currentUser.id !== m.id
+                            ? `<button type="button" onclick="ROAD_APP.deleteMember('${m.id}')" class="px-2 py-1 rounded bg-rose-600 text-white font-semibold hover:bg-rose-700 cursor-pointer">ลบ</button>`
+                            : ""}
                         </div>
                       </td>
                     </tr>
@@ -9467,6 +9629,105 @@
     `;
   }
 
+  function renderUserModal() {
+    const isEdit = !!state.editingUserId;
+    const m = isEdit ? state.members.find(x => x.id === state.editingUserId) : null;
+    const isSelf = isEdit && state.currentUser && state.currentUser.id === state.editingUserId;
+    const provinces = window.ROAD_DATA?.PROVINCES || [];
+
+    return `
+      <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="neu-card w-full max-w-2xl p-6 flex flex-col gap-4 my-8">
+          <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+            <div>
+              <h2 class="text-lg font-extrabold text-slate-900 dark:text-white">
+                ${isSelf ? "👤 แก้ไขข้อมูลส่วนตัวและรหัสผ่าน (My Profile)" : isEdit ? "✏️ แก้ไขข้อมูลผู้ใช้งาน" : "➕ เพิ่มผู้ใช้งานใหม่"}
+              </h2>
+              <p class="text-xs text-slate-500 mt-0.5">
+                ${isSelf ? "อัปเดตข้อมูลบัญชีผู้ดูแลระบบของคุณ" : "จัดการข้อมูลสมาชิก สิทธิ์การใช้งาน และรหัสผ่าน"}
+              </p>
+            </div>
+            <button type="button" onclick="ROAD_APP.closeUserModal()" class="w-8 h-8 rounded-full neu-squircle flex items-center justify-center text-sm font-bold cursor-pointer">✕</button>
+          </div>
+
+          <form onsubmit="ROAD_APP.saveUserModal(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div>
+              <label for="user-modal-username" class="block font-bold mb-1">Username *</label>
+              <input id="user-modal-username" type="text" value="${escapeHtml(m?.username || "")}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+            </div>
+            <div>
+              <label for="user-modal-email" class="block font-bold mb-1">อีเมล *</label>
+              <input id="user-modal-email" type="email" value="${escapeHtml(m?.email || "")}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+            </div>
+            <div>
+              <label for="user-modal-title" class="block font-bold mb-1">คำนำหน้า</label>
+              <input id="user-modal-title" type="text" value="${escapeHtml(m?.title || "นาย")}" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+            </div>
+            <div>
+              <label for="user-modal-firstname" class="block font-bold mb-1">ชื่อ *</label>
+              <input id="user-modal-firstname" type="text" value="${escapeHtml(m?.first_name || "")}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+            </div>
+            <div>
+              <label for="user-modal-lastname" class="block font-bold mb-1">นามสกุล</label>
+              <input id="user-modal-lastname" type="text" value="${escapeHtml(m?.last_name || "")}" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+            </div>
+            <div>
+              <label for="user-modal-phone" class="block font-bold mb-1">เบอร์โทร</label>
+              <input id="user-modal-phone" type="text" value="${escapeHtml(m?.phone || "")}" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+            </div>
+            <div>
+              <label for="user-modal-position" class="block font-bold mb-1">ตำแหน่ง</label>
+              <input id="user-modal-position" type="text" value="${escapeHtml(m?.position || "ครู")}" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+            </div>
+            <div>
+              <label for="user-modal-affiliation" class="block font-bold mb-1">สังกัด</label>
+              <input id="user-modal-affiliation" type="text" value="${escapeHtml(m?.affiliation || "อปท.-องค์กรปกครองส่วนท้องถิ่น")}" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+            </div>
+            <div>
+              <label for="user-modal-workplace" class="block font-bold mb-1">สถานศึกษา / หน่วยงาน</label>
+              <input id="user-modal-workplace" type="text" value="${escapeHtml(m?.workplace || "")}" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+            </div>
+            <div>
+              <label for="user-modal-province" class="block font-bold mb-1">จังหวัด</label>
+              <select id="user-modal-province" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800">
+                ${provinces.map(p => `<option value="${p.code}" ${(m?.province_code || "40") === p.code ? "selected" : ""}>${escapeHtml(p.name)}</option>`).join("")}
+              </select>
+            </div>
+            ${!isSelf ? `
+              <div>
+                <label for="user-modal-role" class="block font-bold mb-1">บทบาท (Role)</label>
+                <select id="user-modal-role" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800">
+                  <option value="member" ${(m?.role || "member") === "member" ? "selected" : ""}>ผู้ใช้งานทั่วไป (member)</option>
+                  <option value="admin" ${m?.role === "admin" ? "selected" : ""}>ผู้ดูแลระบบ (admin)</option>
+                </select>
+              </div>
+              <div>
+                <label for="user-modal-status" class="block font-bold mb-1">สถานะบัญชี</label>
+                <select id="user-modal-status" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800">
+                  <option value="active" ${(m?.status || "active") === "active" ? "selected" : ""}>ใช้งานได้ (active)</option>
+                  <option value="pending_payment" ${m?.status === "pending_payment" ? "selected" : ""}>รอตรวจสอบ (pending)</option>
+                  <option value="suspended" ${m?.status === "suspended" ? "selected" : ""}>ระงับสิทธิ์ (suspended)</option>
+                </select>
+              </div>
+            ` : `
+              <input id="user-modal-role" type="hidden" value="admin" />
+              <input id="user-modal-status" type="hidden" value="active" />
+            `}
+            <div class="sm:col-span-2">
+              <label for="user-modal-password" class="block font-bold mb-1">${isEdit ? "รหัสผ่านใหม่ (เว้นว่างไว้หากไม่ต้องการเปลี่ยน)" : "รหัสผ่าน *"}</label>
+              <input id="user-modal-password" type="password" value="" placeholder="${isEdit ? "กรอกเฉพาะเมื่อต้องการตั้งรหัสผ่านใหม่" : "กำหนดรหัสผ่านสำหรับผู้ใช้ใหม่"}" ${isEdit ? "" : "required"} class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+            </div>
+
+            <div class="sm:col-span-2 flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+              <button type="button" onclick="ROAD_APP.closeUserModal()" class="px-4 py-2 neu-squircle font-bold cursor-pointer">ยกเลิก</button>
+              <button type="submit" class="px-5 py-2 neu-btn-primary font-bold cursor-pointer">💾 บันทึกข้อมูล</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    `;
+  }
+
   function renderFooter() {
     if (state.view === "slides") return "";
     return `
@@ -9534,7 +9795,7 @@
     else if (state.view === "slides") mainHtml = renderSlidesView();
     else mainHtml = renderStudioView();
 
-    root.innerHTML = `${renderTopNavbar()}<main>${mainHtml}</main>${renderFooter()}${renderTaskProgressIndicator()}${state.showAbcdModal ? renderCustomAbcdModal() : ""}${state.showWizardModal ? renderResearchWizardModal() : ""}${state.showContextMetaModal ? renderContextMetaModal() : ""}`;
+    root.innerHTML = `${renderTopNavbar()}<main>${mainHtml}</main>${renderFooter()}${renderTaskProgressIndicator()}${state.showAbcdModal ? renderCustomAbcdModal() : ""}${state.showWizardModal ? renderResearchWizardModal() : ""}${state.showContextMetaModal ? renderContextMetaModal() : ""}${state.showUserModal ? renderUserModal() : ""}`;
 
     // Ensure every form control has id, name, and accessible label
     if (window.ROAD_A11Y && typeof window.ROAD_A11Y.ensureFormAccessibility === "function") {
